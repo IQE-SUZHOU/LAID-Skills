@@ -17,17 +17,16 @@ From the skill directory:
 python3 scripts/render_report.py <input.json> -o <report.html>
 ```
 
-From anywhere else, use the skill path:
+From anywhere else, use the full path to the installed skill directory (its location depends on the agent, e.g. the global or project-level skills directory; the layout below the skill root is always the same):
 
 ```bash
-python3 .qoder/skills/dkms-staging-report/scripts/render_report.py <input.json> -o <report.html>
+python3 <skill-dir>/scripts/render_report.py <input.json> -o <report.html>
 ```
 
-Smoke test with the bundled sample:
+Smoke test with the bundled sample (run from the skill directory):
 
 ```bash
-python3 .qoder/skills/dkms-staging-report/scripts/render_report.py \
-  .qoder/skills/dkms-staging-report/assets/sample-input.json -o /tmp/sample-report.html
+python3 scripts/render_report.py assets/sample-input.json -o /tmp/sample-report.html
 ```
 
 - Standard-library Python 3 only; nothing to install.
