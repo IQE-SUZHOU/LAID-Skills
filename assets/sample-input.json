@@ -1,0 +1,486 @@
+{
+  "schema_version": "1.0",
+  "report_type": "dkms_staging_daily_test",
+  "sanitized": true,
+  "sanitization_note": "Build data, issue keys, names, summaries, test cases, customer OS, links, and dates are placeholders. Failed-case details and their issue mapping are synthetic.",
+  "build": {
+    "build_id": "BUILD-0001",
+    "commit": "abc1234",
+    "commit_url": "https://example.com/commit/abc1234",
+    "report_date": "2026-01-15",
+    "branch": "dev/dkms-x.y",
+    "jenkins_job_url": "https://example.com/jenkins/job/dkms-staging/0001/"
+  },
+  "test_scope": {
+    "standard_os": {
+      "ubuntu": [
+        "ubuntu22.04-ga",
+        "ubuntu22.04-hwe-updates",
+        "ubuntu22.04-proposed",
+        "ubuntu24.04-ga",
+        "ubuntu24.04-hwe-updates",
+        "ubuntu24.04-proposed",
+        "ubuntu26.04-ga",
+        "ubuntu26.04-hwe-updates",
+        "ubuntu26.04-proposed"
+      ],
+      "rhel": [
+        "rhel8.10",
+        "rhel9.4",
+        "rhel9.6",
+        "rhel9.7",
+        "rhel9.8",
+        "rhel9.9",
+        "rhel10.0",
+        "rhel10.1",
+        "rhel10.2",
+        "rhel10.3"
+      ],
+      "debian": [
+        "debian12",
+        "debian13"
+      ],
+      "sles": [
+        "sle_15_sp6",
+        "sle_15_sp7",
+        "sles16.0",
+        "sles16.1"
+      ]
+    },
+    "customer_os": [
+      "customer-os-01",
+      "customer-os-02",
+      "customer-os-03",
+      "customer-os-04",
+      "customer-os-05",
+      "customer-os-06",
+      "customer-os-07",
+      "customer-os-08"
+    ],
+    "product_families": [
+      "Navi1x",
+      "Navi2x",
+      "Navi3x",
+      "Navi4x",
+      "MI100",
+      "MI200",
+      "MI3xx"
+    ]
+  },
+  "test_results": {
+    "per_product_family": [
+      {
+        "product_family": "Navi1x",
+        "executed": 21,
+        "passed": 20,
+        "failed": 1
+      },
+      {
+        "product_family": "Navi2x",
+        "executed": 22,
+        "passed": 21,
+        "failed": 1
+      },
+      {
+        "product_family": "Navi3x",
+        "executed": 48,
+        "passed": 47,
+        "failed": 1
+      },
+      {
+        "product_family": "Navi4x",
+        "executed": 64,
+        "passed": 63,
+        "failed": 1
+      },
+      {
+        "product_family": "MI100",
+        "executed": 22,
+        "passed": 18,
+        "failed": 4
+      },
+      {
+        "product_family": "MI200",
+        "executed": 18,
+        "passed": 15,
+        "failed": 3
+      },
+      {
+        "product_family": "MI3xx",
+        "executed": 53,
+        "passed": 52,
+        "failed": 1
+      }
+    ],
+    "failed_cases": [
+      {
+        "id": "F01",
+        "test_case": "test-case-02",
+        "product_family": "Navi1x",
+        "asic": "ASIC-B",
+        "os": "ubuntu24.04-ga",
+        "error_summary": "Firmware load failure during GPU reload",
+        "log_url": "https://example.com/logs/F01.log"
+      },
+      {
+        "id": "F02",
+        "test_case": "test-case-01",
+        "product_family": "Navi2x",
+        "asic": "ASIC-A",
+        "os": "rhel9.8",
+        "error_summary": "Data check failed after a reported successful read",
+        "log_url": "https://example.com/logs/F02.log"
+      },
+      {
+        "id": "F03",
+        "test_case": "test-case-04",
+        "product_family": "Navi3x",
+        "asic": "ASIC-D",
+        "os": "ubuntu24.04-ga",
+        "error_summary": "Sync subcase failed",
+        "log_url": "https://example.com/logs/F03.log"
+      },
+      {
+        "id": "F04",
+        "test_case": "test-case-05",
+        "product_family": "Navi4x",
+        "asic": "ASIC-E",
+        "os": "ubuntu24.04-ga",
+        "error_summary": "Profiler subcase failed",
+        "log_url": "https://example.com/logs/F04.log"
+      },
+      {
+        "id": "F05",
+        "test_case": "test-case-07",
+        "product_family": "MI100",
+        "asic": "ASIC-F",
+        "os": "ubuntu22.04-ga",
+        "error_summary": "Debugger test exited without stopping on signal",
+        "log_url": "https://example.com/logs/F05.log"
+      },
+      {
+        "id": "F06",
+        "test_case": "test-case-08",
+        "product_family": "MI100",
+        "asic": "ASIC-F",
+        "os": "ubuntu22.04-ga",
+        "error_summary": "Framework unit tests failed",
+        "log_url": "https://example.com/logs/F06.log"
+      },
+      {
+        "id": "F07",
+        "test_case": "test-case-09",
+        "product_family": "MI100",
+        "asic": "ASIC-F",
+        "os": "ubuntu22.04-ga",
+        "error_summary": "Memory access fault in benchmark",
+        "log_url": "https://example.com/logs/F07.log"
+      },
+      {
+        "id": "F08",
+        "test_case": "test-case-10",
+        "product_family": "MI100",
+        "asic": "ASIC-F",
+        "os": "ubuntu22.04-ga",
+        "error_summary": "Test setup failed due to missing dependency",
+        "log_url": "https://example.com/logs/F08.log"
+      },
+      {
+        "id": "F09",
+        "test_case": "test-case-07",
+        "product_family": "MI200",
+        "asic": "ASIC-H",
+        "os": "ubuntu22.04-ga",
+        "error_summary": "Debugger subtest failed (subtest 1)",
+        "log_url": "https://example.com/logs/F09.log"
+      },
+      {
+        "id": "F10",
+        "test_case": "test-case-07",
+        "product_family": "MI200",
+        "asic": "ASIC-H",
+        "os": "rhel9.6",
+        "error_summary": "Debugger subtest failed (subtest 2)",
+        "log_url": "https://example.com/logs/F10.log"
+      },
+      {
+        "id": "F11",
+        "test_case": "test-case-07",
+        "product_family": "MI200",
+        "asic": "ASIC-H",
+        "os": "sles16.0",
+        "error_summary": "Debugger subtest failed (subtest 3)",
+        "log_url": "https://example.com/logs/F11.log"
+      },
+      {
+        "id": "F12",
+        "test_case": "test-case-11",
+        "product_family": "MI3xx",
+        "asic": "ASIC-G",
+        "os": "ubuntu24.04-ga",
+        "error_summary": "Error injection triggered on both ends of the link",
+        "log_url": "https://example.com/logs/F12.log"
+      }
+    ]
+  },
+  "open_issues": [
+    {
+      "key": "JIRA-1001",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1001",
+      "summary": "[ASIC-A][Feature-X] Test reports success but returns incorrect data",
+      "affected_test_cases": "test-case-01",
+      "asic": "Navi2x/3x/4x",
+      "priority": "P2",
+      "triage_assignment": "Kernel",
+      "assignee": "Engineer A",
+      "reporter": "Engineer B",
+      "created": "2025-10-15",
+      "open_days": 92
+    },
+    {
+      "key": "JIRA-1002",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1002",
+      "summary": "[ASIC-B] GPU reload fails because firmware does not load",
+      "affected_test_cases": "test-case-02",
+      "asic": "Navi1x",
+      "priority": "P3",
+      "triage_assignment": "Firmware",
+      "assignee": "Engineer C",
+      "reporter": "Engineer D",
+      "created": "2025-12-31",
+      "open_days": 15
+    },
+    {
+      "key": "JIRA-1003",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1003",
+      "summary": "[ASIC-C passthrough] Timestamp subtest fails on runtime test",
+      "affected_test_cases": "test-case-03",
+      "asic": "Navi3x passthrough",
+      "priority": "P2",
+      "triage_assignment": "Runtime",
+      "assignee": "Engineer E",
+      "reporter": "Engineer B",
+      "created": "2026-01-13",
+      "open_days": 2
+    },
+    {
+      "key": "JIRA-1004",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1004",
+      "summary": "Regression: shutdown call raises floating-point exception",
+      "affected_test_cases": "test-case-03",
+      "asic": "Navi3x passthrough",
+      "priority": "P2",
+      "triage_assignment": "Runtime",
+      "assignee": "Engineer E",
+      "reporter": "Engineer F",
+      "created": "2026-01-02",
+      "open_days": 13
+    },
+    {
+      "key": "JIRA-1005",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1005",
+      "summary": "[ASIC-D][Library-X] Sync subcase fails",
+      "affected_test_cases": "test-case-04",
+      "asic": "Navi3x",
+      "priority": "P2",
+      "triage_assignment": "Library",
+      "assignee": "Engineer G",
+      "reporter": "Engineer H",
+      "created": "2026-01-08",
+      "open_days": 7
+    },
+    {
+      "key": "JIRA-1006",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1006",
+      "summary": "[ASIC-E] Profiler fails on some subcases",
+      "affected_test_cases": "test-case-05",
+      "asic": "Navi3x/4x",
+      "priority": "P2",
+      "triage_assignment": "Tools - Profiler",
+      "assignee": "Engineer I",
+      "reporter": "Engineer H",
+      "created": "2025-10-16",
+      "open_days": 91
+    },
+    {
+      "key": "JIRA-1007",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1007",
+      "summary": "[ASIC-D] Cooperative kernel launch test hangs until timeout",
+      "affected_test_cases": "test-case-06",
+      "asic": "Navi3x",
+      "priority": "P2",
+      "triage_assignment": "Kernel",
+      "assignee": "Engineer J",
+      "reporter": "Engineer H",
+      "created": "2025-10-14",
+      "open_days": 93
+    },
+    {
+      "key": "JIRA-1008",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1008",
+      "summary": "Debugger watchpoint is not triggered",
+      "affected_test_cases": "test-case-07",
+      "asic": "Navi3x/4x",
+      "priority": "P2",
+      "triage_assignment": null,
+      "assignee": "Engineer K",
+      "reporter": "Engineer K",
+      "created": "2025-05-01",
+      "open_days": 259
+    },
+    {
+      "key": "JIRA-1009",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1009",
+      "summary": "FP16 reduction wrong-code regression",
+      "affected_test_cases": "test-case-04",
+      "asic": "Navi3x",
+      "priority": "P2",
+      "triage_assignment": "Compiler",
+      "assignee": "Engineer L",
+      "reporter": "Engineer M",
+      "created": "2025-12-10",
+      "open_days": 36
+    },
+    {
+      "key": "JIRA-1010",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1010",
+      "summary": "Debugger test exits normally instead of stopping on signal",
+      "affected_test_cases": "test-case-07",
+      "asic": "MI100",
+      "priority": "P2",
+      "triage_assignment": "Tools - Debugger",
+      "assignee": "Engineer N",
+      "reporter": "Engineer N",
+      "created": "2025-10-02",
+      "open_days": 105
+    },
+    {
+      "key": "BUG 2001",
+      "tracker": "azure_devops",
+      "url": "https://example.com/workitems/2001",
+      "summary": "[ASIC-F] Framework unit tests fail on new image",
+      "affected_test_cases": "test-case-08",
+      "asic": "MI100",
+      "priority": "P2",
+      "triage_assignment": "ROCm",
+      "assignee": "Engineer O",
+      "reporter": "Engineer P",
+      "created": "2026-01-06",
+      "open_days": 9
+    },
+    {
+      "key": "BUG 2002",
+      "tracker": "azure_devops",
+      "url": "https://example.com/workitems/2002",
+      "summary": "[ASIC-F] Benchmark memory access fault",
+      "affected_test_cases": "test-case-09",
+      "asic": "MI100",
+      "priority": "P2",
+      "triage_assignment": "Script issue",
+      "assignee": "Engineer O",
+      "reporter": "Engineer P",
+      "created": "2026-01-06",
+      "open_days": 9
+    },
+    {
+      "key": "BUG 2003",
+      "tracker": "azure_devops",
+      "url": "https://example.com/workitems/2003",
+      "summary": "[ASIC-F] Test setup fails due to missing dependency",
+      "affected_test_cases": "test-case-10",
+      "asic": "MI100",
+      "priority": "P2",
+      "triage_assignment": "Script issue",
+      "assignee": "Engineer O",
+      "reporter": "Engineer P",
+      "created": "2026-01-13",
+      "open_days": 2
+    },
+    {
+      "key": "JIRA-1011",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1011",
+      "summary": "[ASIC-G][RAS] Error injection is triggered on both ends of the link",
+      "affected_test_cases": "test-case-11",
+      "asic": "MI3xx",
+      "priority": "P2",
+      "triage_assignment": "BKC Release",
+      "assignee": "Engineer Q",
+      "reporter": "Engineer R",
+      "created": "2026-01-06",
+      "open_days": 9
+    },
+    {
+      "key": "JIRA-1012",
+      "tracker": "jira",
+      "url": "https://example.com/browse/JIRA-1012",
+      "summary": "[ASIC-H] Debugger subtest fails",
+      "affected_test_cases": "test-case-07",
+      "asic": "MI200",
+      "priority": "P2",
+      "triage_assignment": "Tools - Debugger",
+      "assignee": "Engineer S",
+      "reporter": "Engineer R",
+      "created": "2025-07-08",
+      "open_days": 191
+    }
+  ],
+  "report_config": {
+    "promotion_rules": {
+      "known_issue_is_blocking": false,
+      "unmatched_failure_requires_review": true,
+      "blocking_conditions": [
+        "failure related to KCL/Autoconf",
+        "new failure not matched to an open issue"
+      ]
+    },
+    "open_issue_columns": [
+      "Key",
+      "Summary",
+      "Affected Test Cases",
+      "ASIC",
+      "Priority",
+      "Triage Assignment",
+      "Assignee",
+      "Reporter",
+      "Open Days"
+    ],
+    "notes": [
+      "Failed logs are read with AI assistance.",
+      "Linux IQE may further analyze the results."
+    ],
+    "contact": "team-dl@example.com"
+  },
+  "expected": {
+    "totals": {
+      "executed": 248,
+      "passed": 236,
+      "failed": 12
+    },
+    "promotion_conclusion": "PROMOTABLE",
+    "failure_issue_mapping": {
+      "F01": "JIRA-1002",
+      "F02": "JIRA-1001",
+      "F03": "JIRA-1005",
+      "F04": "JIRA-1006",
+      "F05": "JIRA-1010",
+      "F06": "BUG 2001",
+      "F07": "BUG 2002",
+      "F08": "BUG 2003",
+      "F09": "JIRA-1012",
+      "F10": "JIRA-1012",
+      "F11": "JIRA-1012",
+      "F12": "JIRA-1011"
+    }
+  }
+}
