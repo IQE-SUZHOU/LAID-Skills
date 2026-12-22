@@ -1,81 +1,107 @@
 # Input JSON Schema (schema_version 1.0)
 
+Machine-readable contract: [`data.schema.json`](data.schema.json) (JSON Schema draft 2020-12, kept in sync with the `offline-report-html` skill). `scripts/render_report.py` validates every input against it plus the semantic and cross-field checks in [Validation pipeline](#validation-pipeline) before rendering.
+
 Sample file: `../assets/sample-input.json` (report_type = `dkms_staging_daily_test`).
 
 ## Top level
 
-| Field | Required | Description |
+All fields below are required, and undeclared fields are rejected (`additionalProperties: false`).
+
+| Field | Type | Description |
 | --- | --- | --- |
-| `schema_version` | No | Currently `"1.0"`; a mismatch only raises a warning |
-| `report_type` | No | `dkms_staging_daily_test` → default title "Linux DKMS Staging Daily Test Report" |
-| `sanitized` | No | When `true`, a sanitization notice is shown below the header band |
-| `sanitization_note` | No | Notice body; shown verbatim beneath the title bar when non-empty |
-| `build` | **Yes** | Build information, see below |
-| `test_scope` | **Yes** | Test scope, see below |
-| `test_results` | **Yes** | Test results, see below |
-| `open_issues` | No | Open issue list (defaults to an empty array) |
-| `report_config` | No | Report configuration (defaults to an empty object) |
-| `expected` | No | Replay-validation expectations; compared automatically when present |
+| `schema_version` | string | Must be `"1.0"` |
+| `report_type` | string | Must be `"dkms_staging_daily_test"` → default title "Linux DKMS Staging Daily Test Report" |
+| `sanitized` | boolean | Whether the data has been sanitized |
+| `sanitization_note` | string | Optional; notice body shown verbatim beneath the title bar when non-empty |
+| `build` | object | Build information, see below |
+| `test_scope` | object | Test scope, see below |
+| `test_results` | object | Test results, see below |
+| `open_issues` | array | Open issue list; use `[]` when there are none |
+| `report_config` | object | Report configuration, see below |
+| `expected` | object | Expected values for validation and the replay check, see below |
 
 ## build
 
-| Field | Description |
-| --- | --- |
-| `build_id` | Build ID |
-| `commit` | Short commit; combined with `commit_url` into a link |
-| `commit_url` | Commit link (only http/https URLs are rendered) |
-| `report_date` | `YYYY-MM-DD`, shown as-is in the title bar and Report Date row |
-| `branch` | Branch |
-| `jenkins_job_url` | Jenkins link; rendered as a "View Jenkins job" link in Build Summary (http/https only) |
+| Field | Required | Description |
+| --- | --- | --- |
+| `build_id` | Yes | Build ID |
+| `commit` | Yes | Short commit; combined with `commit_url` into a link |
+| `commit_url` | No | Commit link (only `http://` / `https://` URLs allowed) |
+| `report_date` | Yes | Report date, shown as-is in the title bar and Report Date row |
+| `branch` | Yes | Branch |
+| `jenkins_job_url` | No | Jenkins link; rendered as a "View Jenkins job" link in Build Summary (`http://` / `https://` only) |
 
 ## test_scope
 
-| Field | Description |
-| --- | --- |
-| `standard_os` | `{distro: [versions]}` rendered as "Ubuntu: a / b / c" bullets; display names map ubuntu→Ubuntu, rhel→RHEL, debian→Debian, sles→SLES, others are title-cased |
-| `customer_os` | Customer OS list, rendered as one bullet joined with " / " |
-| `product_families` | Product family list, joined on one line with " / " |
+| Field | Required | Description |
+| --- | --- | --- |
+| `standard_os` | Yes | `{distro: [versions]}` with lowercase keys matching `^[a-z0-9_]+$` and non-empty version lists; rendered as "Ubuntu: a / b / c" bullets; display names map ubuntu→Ubuntu, rhel→RHEL, debian→Debian, sles→SLES, others are title-cased |
+| `customer_os` | No | Customer OS list, rendered as one bullet joined with " / " (hidden when empty or omitted) |
+| `product_families` | Yes | Non-empty, unique product family list, joined on one line with " / "; must match `test_results.per_product_family` |
 
 ## test_results
 
-| Field | Description |
-| --- | --- |
-| `per_product_family` | `[{product_family, executed, passed, failed}]`, the data source for Per-Product Family Results; totals are summed from it |
-| `failed_cases` | `[{id, test_case, product_family, asic, os, error_summary, log_url}]`, used for failure matching and the justification trail; rendered as the Failed Cases table, where Mapped Issue comes from `expected.failure_issue_mapping` (falls back to `affected_test_cases` matching when `expected` is absent) |
+| Field | Required | Description |
+| --- | --- | --- |
+| `per_product_family` | Yes | At least one `{product_family, executed, passed, failed}` group (`executed`/`passed`/`failed` are integers ≥ 0); the data source for Per-Product Family Results; totals are summed from it |
+| `failed_cases` | Yes | `[{id, test_case, product_family, asic, os, error_summary, log_url}]`; may be empty; rendered as the Failed Cases table, where Mapped Issue comes from `expected.failure_issue_mapping` |
+
+`failed_cases` item fields: `id`, `test_case`, `product_family`, `asic`, `os`, `error_summary` are required non-empty strings; `log_url` is optional (`http://` / `https://` only). `id` must be globally unique and referenced by `expected.failure_issue_mapping`.
 
 ## open_issues[]
 
-| Field | Description |
-| --- | --- |
-| `key` | Issue key (rendered as link text) |
-| `tracker` | `jira` / `azure_devops` (not shown standalone in the template) |
-| `url` | Issue link (http/https only) |
-| `summary` | Summary |
-| `affected_test_cases` | Affected test cases, multiple values separated by `,` `;` or `/`; **the basis for failure matching** |
-| `asic` / `priority` | Text |
-| `triage_assignment` | May be `null` → rendered as `-` |
-| `assignee` / `reporter` | Text |
-| `created` | `YYYY-MM-DD` |
-| `open_days` | Integer, right-aligned |
+| Field | Required | Description |
+| --- | --- | --- |
+| `key` | Yes | Issue key (rendered as link text); globally unique |
+| `tracker` | Yes | `jira` or `azure_devops` (not shown standalone in the template) |
+| `url` | No | Issue link (`http://` / `https://` only) |
+| `summary` | Yes | Summary |
+| `affected_test_cases` | Yes | Affected test cases, multiple values separated by `,` `;` or `/`; **the basis for conclusion failure matching** |
+| `asic` | Yes | Affected ASICs (e.g. `Navi2x/3x/4x`); must parse via `expand_asic_tokens` |
+| `priority` | Yes | Text |
+| `triage_assignment` | Yes | Non-empty string or `null` → rendered as `-` |
+| `assignee` | Yes | Text |
+| `reporter` | Yes | Text |
+| `created` | Yes | `YYYY-MM-DD`; must be a real calendar date |
+| `open_days` | Yes | Number ≥ 0, right-aligned; ≥ 30 amber, ≥ 90 red |
 
 ## report_config
 
-| Field | Description |
-| --- | --- |
-| `promotion_rules.known_issue_is_blocking` | When `true`, known issues are blocking (default false) |
-| `promotion_rules.unmatched_failure_requires_review` | When `true`, unmatched failures are treated as blocking (default true) |
-| `promotion_rules.blocking_conditions` | Descriptive text of the blocking conditions; the script implements their semantics: unmatched failures, KCL/Autoconf-related failures, known issues (when known_issue_is_blocking=true) |
-| `open_issue_columns` | Column names and order for the Open Issue List; supports Key / Summary / Affected Test Cases / ASIC / Priority / Triage Assignment / Assignee / Reporter / Open Days (the template renders these 9; unsupported names are ignored with a warning) |
-| `notes` | Reading This Report paragraphs; the first one goes first, the rest follow the Contact line |
-| `contact` | Contact email; rendered as "Contact: <mailto link>" |
+| Field | Required | Description |
+| --- | --- | --- |
+| `promotion_rules.known_issue_is_blocking` | Yes | Boolean; when `true`, known issues are blocking |
+| `promotion_rules.unmatched_failure_requires_review` | Yes | Boolean; when `true`, unmatched failures require review and cannot be `PROMOTABLE` |
+| `promotion_rules.blocking_conditions` | Yes | Non-empty string array; descriptive text of the blocking conditions rendered under the banner (`[]` hides them) |
+| `open_issue_columns` | Yes | Non-empty, unique column names and order for the Open Issue List; allowed: `Key`, `Summary`, `Affected Test Cases`, `ASIC`, `Priority`, `Triage Assignment`, `Assignee`, `Reporter`, `Open Days` |
+| `notes` | Yes | Non-empty string array; Reading This Report paragraphs (may be empty) |
+| `contact` | No | Contact email matching `^[^@\s]+@[^@\s]+$`; rendered as "Contact: <mailto link>" |
 
-## expected (optional validation block)
+## expected
 
-| Field | Description |
-| --- | --- |
-| `totals` | `{executed, passed, failed}` expected totals |
-| `promotion_conclusion` | `PROMOTABLE` / `NOT PROMOTABLE` |
-| `failure_issue_mapping` | `{failure ID: issue key}`; verifies that each failure's matched issues include the expected value |
+| Field | Required | Description |
+| --- | --- | --- |
+| `totals` | Yes | `{executed, passed, failed}` integers ≥ 0; must equal the sums of `per_product_family` |
+| `promotion_conclusion` | Yes | `PROMOTABLE` / `CONDITIONAL` / `BLOCKED` |
+| `failure_issue_mapping` | Yes | `{failed case id: open issue key}`; every id and key must exist in `test_results.failed_cases` / `open_issues` |
+
+## Validation pipeline
+
+`scripts/render_report.py` runs the same checks as `offline-report-html`'s `build.py`; every diagnostic carries a data path (`path: message`) and any failure aborts with exit code 2 before rendering:
+
+1. **Schema**: `Draft202012Validator` against `data.schema.json` (structural checks, `const`/`enum`, patterns, `additionalProperties: false`). Schema errors short-circuit the later stages.
+2. **Semantic**: `open_issues[].created` must be a real calendar date (`fromisoformat`); `open_issues[].asic` must expand via `expand_asic_tokens` (a continuation segment starting with a digit inherits the first segment's leading alphabetic prefix; empty segments are rejected).
+3. **Cross-field**:
+   - Every product family satisfies `passed + failed == executed`.
+   - Product family names in `test_results.per_product_family` are unique and match `test_scope.product_families` exactly.
+   - Failed case ids are unique; failed cases reference a known product family; per-family failed case counts and the total match `per_product_family[].failed`.
+   - `open_issues[].key` must be unique.
+   - `expected.totals` must equal the computed totals.
+   - `failure_issue_mapping` keys must be known failed case ids and values must be known open issue keys.
+   - If `unmatched_failure_requires_review` is true and any failed case has no mapping, `expected.promotion_conclusion` cannot be `PROMOTABLE`.
+   - If `known_issue_is_blocking` is true and at least one failed case is mapped, `expected.promotion_conclusion` cannot be `PROMOTABLE`.
+
+After validation, the script still compares the computed conclusion (PROMOTABLE / NOT PROMOTABLE) and totals against `expected` for the replay check (exit code 3 on mismatch).
 
 ## Conclusion derivation pseudocode
 

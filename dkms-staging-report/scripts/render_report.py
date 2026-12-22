@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
 """Render the Linux DKMS Staging Daily Test Report as a single HTML file.
 
-Input: JSON following the "Reporting Agent Sample Input Data" schema
-(see references/input-schema.md). Code computes statistics, failure -> open
-issue matching and the promotion conclusion; the HTML is rendered with the
-shared Jinja2 template assets/template.html (template v3.0.0, kept in sync
-with the offline-report-html skill).
+Input: JSON following the data contract in references/data.schema.json
+(see references/input-schema.md), validated with the same schema + semantic +
+cross-field pipeline as offline-report-html. Code computes statistics,
+failure -> open issue matching and the promotion conclusion; the HTML is
+rendered with the shared Jinja2 template assets/template.html (template
+v3.0.0, kept in sync with the offline-report-html skill).
 
-Exit codes: 0 ok; 1 input read/parse error; 2 schema error;
+Exit codes: 0 ok; 1 input read/parse error; 2 validation failed;
 3 output rendered but `expected` check mismatched.
 """
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
 import re
 import sys
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jsonschema import Draft202012Validator
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = SKILL_ROOT / "assets" / "template.html"
+SCHEMA_PATH = SKILL_ROOT / "references" / "data.schema.json"
 TEMPLATE_VERSION = "3.0.0"
 
 REPORT_TITLES = {
@@ -93,6 +100,182 @@ def expand_asic_tokens(value):
 
 def vendor_label(key):
     return OS_VENDOR_LABELS.get(key, key[:1].upper() + key[1:])
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    """A validation problem tied to a data path (empty for document-level)."""
+
+    path: str
+    message: str
+
+
+def _path_text(parts):
+    loc = ""
+    for part in parts:
+        loc += f"[{part}]" if isinstance(part, int) else (f".{part}" if loc else str(part))
+    return loc
+
+
+def _schema_diagnostics(data):
+    try:
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Unable to load JSON Schema %s: %s" % (SCHEMA_PATH, exc)) from exc
+    validator = Draft202012Validator(schema)
+    errors = sorted(validator.iter_errors(data), key=lambda e: [str(p) for p in e.absolute_path])
+    return [Diagnostic(_path_text(err.absolute_path), err.message) for err in errors]
+
+
+def _semantic_diagnostics(data):
+    errors = []
+    for i, issue in enumerate(data["open_issues"]):
+        base = "open_issues[%d]" % i
+        try:
+            expand_asic_tokens(issue["asic"])
+        except ValueError as exc:
+            errors.append(Diagnostic("%s.asic" % base, str(exc)))
+        created = issue["created"]
+        try:
+            dt.date.fromisoformat(created)
+        except ValueError:
+            errors.append(Diagnostic("%s.created" % base, "is not a valid calendar date: %s" % created))
+    return errors
+
+
+def _cross_diagnostics(data):
+    """Cross-field consistency checks, each tied to the field that should change."""
+    errors = []
+
+    def add(path, message):
+        errors.append(Diagnostic(path, message))
+
+    families = data["test_results"]["per_product_family"]
+    failed_cases = data["test_results"]["failed_cases"]
+    scope_names = data["test_scope"]["product_families"]
+    result_names = [fam["product_family"] for fam in families]
+
+    for i, fam in enumerate(families):
+        if fam["passed"] + fam["failed"] != fam["executed"]:
+            add(
+                "test_results.per_product_family[%d].passed" % i,
+                "Inconsistent counts: %s passed %s + failed %s != executed %s" % (
+                    fam["product_family"], fam["passed"], fam["failed"], fam["executed"]),
+            )
+
+    dup_families = sorted({n for n in result_names if result_names.count(n) > 1})
+    if dup_families:
+        add(
+            "test_results.per_product_family",
+            "Duplicate product families in test_results.per_product_family: " + ", ".join(dup_families),
+        )
+    missing_results = [n for n in scope_names if n not in result_names]
+    extra_results = [n for n in result_names if n not in scope_names]
+    if missing_results or extra_results:
+        parts = []
+        if missing_results:
+            parts.append("missing results for " + ", ".join(missing_results))
+        if extra_results:
+            parts.append("results not in test_scope " + ", ".join(extra_results))
+        add("test_results.per_product_family", "Product family scope mismatch: " + "; ".join(parts))
+
+    failed_ids = [fc["id"] for fc in failed_cases]
+    dup_failed = sorted({i for i in failed_ids if failed_ids.count(i) > 1})
+    if dup_failed:
+        add("test_results.failed_cases", "Duplicate failed case ids: " + ", ".join(dup_failed))
+    unknown_failed_families = sorted(
+        {fc["product_family"] for fc in failed_cases} - set(scope_names)
+    )
+    if unknown_failed_families:
+        add(
+            "test_results.failed_cases",
+            "failed_cases references product family not in test_scope: "
+            + ", ".join(unknown_failed_families),
+        )
+
+    failed_counts = Counter(fc["product_family"] for fc in failed_cases)
+    for i, fam in enumerate(families):
+        actual = failed_counts.get(fam["product_family"], 0)
+        if actual != fam["failed"]:
+            add(
+                "test_results.per_product_family[%d].failed" % i,
+                "Failed case count mismatch: %s lists %d failed case(s) "
+                "but per_product_family.failed is %s" % (fam["product_family"], actual, fam["failed"]),
+            )
+    total_failed_cases = len(failed_cases)
+    total_failed_reported = sum(fam["failed"] for fam in families)
+    if total_failed_cases != total_failed_reported:
+        add(
+            "test_results.failed_cases",
+            "Failed case count mismatch: failed_cases has %d entry(ies) "
+            "but product families total %d failed" % (total_failed_cases, total_failed_reported),
+        )
+
+    issue_keys = [issue["key"] for issue in data["open_issues"]]
+    dup_keys = sorted({k for k in issue_keys if issue_keys.count(k) > 1})
+    if dup_keys:
+        add("open_issues", "Duplicate issue keys: " + ", ".join(dup_keys))
+    known_issue_keys = set(issue_keys)
+
+    expected = data["expected"]
+    total_executed = sum(f["executed"] for f in families)
+    total_passed = sum(f["passed"] for f in families)
+    total_failed = sum(f["failed"] for f in families)
+    computed_totals = {
+        "executed": total_executed,
+        "passed": total_passed,
+        "failed": total_failed,
+    }
+    for key in ("executed", "passed", "failed"):
+        got = expected["totals"][key]
+        if got != computed_totals[key]:
+            add(
+                "expected.totals.%s" % key,
+                "Expected totals mismatch: expected.totals.%s is %s but computed %s" % (
+                    key, got, computed_totals[key]),
+            )
+
+    mapping = expected["failure_issue_mapping"]
+    failed_id_set = set(failed_ids)
+    unknown_case_refs = sorted(set(mapping) - failed_id_set)
+    if unknown_case_refs:
+        add(
+            "expected.failure_issue_mapping",
+            "failure_issue_mapping references unknown failed case(s): " + ", ".join(unknown_case_refs),
+        )
+    unknown_issue_refs = sorted({v for v in mapping.values() if v not in known_issue_keys})
+    if unknown_issue_refs:
+        add(
+            "expected.failure_issue_mapping",
+            "failure_issue_mapping references unknown open issue(s): " + ", ".join(unknown_issue_refs),
+        )
+
+    rules = data["report_config"]["promotion_rules"]
+    conclusion = expected["promotion_conclusion"]
+    unmatched = sorted(failed_id_set - set(mapping))
+    if unmatched and rules["unmatched_failure_requires_review"] and conclusion == "PROMOTABLE":
+        add(
+            "expected.promotion_conclusion",
+            "Unmatched failures require review per promotion_rules, so "
+            "expected.promotion_conclusion cannot be PROMOTABLE: " + ", ".join(unmatched),
+        )
+    if rules["known_issue_is_blocking"] and mapping and conclusion == "PROMOTABLE":
+        add(
+            "expected.promotion_conclusion",
+            "Known issues are blocking per promotion_rules, so "
+            "expected.promotion_conclusion cannot be PROMOTABLE",
+        )
+    return errors
+
+
+def validate_report_data(data):
+    """Return every structural, semantic, and cross-field problem with a value."""
+    schema_errors = _schema_diagnostics(data)
+    if schema_errors:
+        return schema_errors
+    diagnostics = _semantic_diagnostics(data)
+    diagnostics.extend(_cross_diagnostics(data))
+    return diagnostics
 
 
 def safe_url(url):
@@ -557,16 +740,16 @@ def main():
         print("ERROR: cannot read input JSON: %s" % exc, file=sys.stderr)
         return 1
 
-    if not isinstance(data, dict):
-        print("ERROR: input JSON must be an object", file=sys.stderr)
+    try:
+        diagnostics = validate_report_data(data)
+    except RuntimeError as exc:
+        print("ERROR: %s" % exc, file=sys.stderr)
+        return 1
+    if diagnostics:
+        print("ERROR: schema validation failed:", file=sys.stderr)
+        for d in diagnostics:
+            print("  - %s: %s" % (d.path or "<root>", d.message), file=sys.stderr)
         return 2
-    for key in ("build", "test_scope", "test_results"):
-        if key not in data:
-            print("ERROR: missing required section '%s'" % key, file=sys.stderr)
-            return 2
-    version = data.get("schema_version")
-    if version and str(version) != "1.0":
-        print("WARNING: unverified schema_version %s (expected 1.0)" % version, file=sys.stderr)
 
     title = derive_title(data, args.title)
     computed = compute(data)

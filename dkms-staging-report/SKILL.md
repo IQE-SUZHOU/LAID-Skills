@@ -29,7 +29,7 @@ Smoke test with the bundled sample (run from the skill directory):
 python3 scripts/render_report.py assets/sample-input.json -o /tmp/sample-report.html
 ```
 
-- Python 3 + Jinja2 (`pip install jinja2`); no other dependencies.
+- Python 3 + Jinja2 + jsonschema (`pip install jinja2 jsonschema`); no other dependencies.
 - When `-o` is omitted, output goes to `<input>.report.html` next to the input file.
 - `--title` overrides the default report title.
 - For PDF/PNG, open the HTML in a browser and print or screenshot it (Chrome: `--headless --print-to-pdf`).
@@ -37,9 +37,16 @@ python3 scripts/render_report.py assets/sample-input.json -o /tmp/sample-report.
 ## Input
 
 - Full field reference: `references/input-schema.md`
+- Machine-readable contract: `references/data.schema.json` (JSON Schema draft 2020-12, identical to the `offline-report-html` skill)
 - Sample data: `assets/sample-input.json`
 
-Required minimum: `build`, `test_scope`, `test_results`. Optional: `open_issues`, `report_config`, `expected`. When `expected` is present, the script automatically runs a replay check.
+All top-level sections are required, matching `references/data.schema.json`: `schema_version`, `report_type`, `sanitized`, `build`, `test_scope`, `test_results`, `open_issues`, `report_config`, `expected`. Validation uses the same pipeline as `offline-report-html`'s `build.py`:
+
+1. **Schema**: `Draft202012Validator` against `references/data.schema.json`; undeclared fields are rejected, and schema errors short-circuit.
+2. **Semantic**: `open_issues[].created` must be a real calendar date; `open_issues[].asic` must parse via `expand_asic_tokens`.
+3. **Cross-field**: per-family `passed + failed == executed`; unique product families consistent with `test_scope`; unique failed case ids and issue keys; per-family and total failed counts match `failed_cases`; `expected.totals` match the computed sums; `failure_issue_mapping` references known ids/keys; promotion rules cannot allow `PROMOTABLE` when known issues are blocking or unmatched failures require review.
+
+Every diagnostic carries a data path (`path: message`) and validation failures stop before rendering with exit code 2. After rendering, the script runs the `expected` replay check.
 
 ## Output structure (matches `assets/template.html`)
 
@@ -47,7 +54,7 @@ Required minimum: `build`, `test_scope`, `test_results`. Optional: `open_issues`
 2. **Sanitized notice**: `sanitization_note` shown beneath the title bar when non-empty
 3. **Build Summary**: Build ID, Commit (link), Report Date, Branch, Jenkins Job link (when present), OS (Standard OS grouped by distribution plus Customer OS), Product Family, Executed / Passed / Failed (passed in green, failed in red)
 4. **Promotion Conclusion**: full-width banner; green `PROMOTABLE` or red `NOT PROMOTABLE`, with the promotion-rules caption
-5. **Failed Cases**: sortable table (ID, Test Case, Product Family, ASIC, OS, Error Summary, Mapped Issue, Log); Mapped Issue comes from `expected.failure_issue_mapping` (falling back to `affected_test_cases` matching when `expected` is absent)
+5. **Failed Cases**: sortable table (ID, Test Case, Product Family, ASIC, OS, Error Summary, Mapped Issue, Log); Mapped Issue comes from `expected.failure_issue_mapping`
 6. **Per-Product Family Results**: executed / passed / failed / pass rate per product family, with a totals row
 7. **Open Issue List**: columns come from `report_config.open_issue_columns` (9 supported columns by default); Key renders as a link; empty values render as `-`; search, priority/ASIC filters, column sorting, aging chips and highlights, and a Print / Export PDF button run locally in the browser
 8. **Reading This Report**: `notes` entries, then the Contact line
@@ -55,7 +62,7 @@ Required minimum: `build`, `test_scope`, `test_results`. Optional: `open_issues`
 
 ## Business rules (conclusion derivation)
 
-- **Statistics**: totals are the arithmetic sum over `per_product_family` rows; if the `failed_cases` count differs from the failed total, a WARNING is printed.
+- **Statistics**: totals are the arithmetic sum over `per_product_family` rows; cross-field validation guarantees counts are consistent with `failed_cases` and `expected.totals`.
 - **Failure matching**: `failed_cases[].test_case` ∈ `open_issues[].affected_test_cases` (multiple values may be separated by comma, semicolon, or slash).
 - **Known issues**: failures matched to an open issue are known issues; with `promotion_rules.known_issue_is_blocking=false` they are **non-blocking**.
 - **Unmatched failures**: with `unmatched_failure_requires_review=true` they count as blocking ("new failure not matched to an open issue") and the conclusion is **NOT PROMOTABLE**.
@@ -65,11 +72,11 @@ Required minimum: `build`, `test_scope`, `test_results`. Optional: `open_issues`
 
 ## Replay / validation use cases
 
-When the input contains `expected`:
+After a valid input is rendered, the script runs a replay check on `expected`:
 
-- Compare `expected.totals`, `expected.failure_issue_mapping`, and `expected.promotion_conclusion`
+- Compares `expected.totals`, `expected.failure_issue_mapping`, and `expected.promotion_conclusion`
 - stdout prints an `== Expected check (PASS|FAIL) ==` breakdown
-- **Exit codes**: `0` success; `1` input read failure; `2` missing required schema sections; `3` rendered but expected mismatch
+- **Exit codes**: `0` success; `1` input read/parse failure; `2` validation failed (schema / semantic / cross-field); `3` rendered but expected mismatch
 
 ## Template and visual spec (do not change casually)
 
