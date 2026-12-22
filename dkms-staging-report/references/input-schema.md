@@ -9,7 +9,7 @@ Sample file: `../assets/sample-input.json` (report_type = `dkms_staging_daily_te
 | `schema_version` | No | Currently `"1.0"`; a mismatch only raises a warning |
 | `report_type` | No | `dkms_staging_daily_test` → default title "Linux DKMS Staging Daily Test Report" |
 | `sanitized` | No | When `true`, a sanitization notice is shown below the header band |
-| `sanitization_note` | No | Notice body; the fixed prefix "Sanitized sample." is prepended |
+| `sanitization_note` | No | Notice body; shown verbatim beneath the title bar when non-empty |
 | `build` | **Yes** | Build information, see below |
 | `test_scope` | **Yes** | Test scope, see below |
 | `test_results` | **Yes** | Test results, see below |
@@ -24,9 +24,9 @@ Sample file: `../assets/sample-input.json` (report_type = `dkms_staging_daily_te
 | `build_id` | Build ID |
 | `commit` | Short commit; combined with `commit_url` into a link |
 | `commit_url` | Commit link (only http/https URLs are rendered) |
-| `report_date` | `YYYY-MM-DD`, rendered as MM/DD/YY (header band and Report Date row) |
+| `report_date` | `YYYY-MM-DD`, shown as-is in the title bar and Report Date row |
 | `branch` | Branch |
-| `jenkins_job_url` | Jenkins link (not shown by the template; kept for reference) |
+| `jenkins_job_url` | Jenkins link; rendered as a "View Jenkins job" link in Build Summary (http/https only) |
 
 ## test_scope
 
@@ -41,7 +41,7 @@ Sample file: `../assets/sample-input.json` (report_type = `dkms_staging_daily_te
 | Field | Description |
 | --- | --- |
 | `per_product_family` | `[{product_family, executed, passed, failed}]`, the data source for Per-Product Family Results; totals are summed from it |
-| `failed_cases` | `[{id, test_case, product_family, asic, os, error_summary, log_url}]`, used for failure matching and the justification trail |
+| `failed_cases` | `[{id, test_case, product_family, asic, os, error_summary, log_url}]`, used for failure matching and the justification trail; rendered as the Failed Cases table, where Mapped Issue comes from `expected.failure_issue_mapping` (falls back to `affected_test_cases` matching when `expected` is absent) |
 
 ## open_issues[]
 
@@ -65,7 +65,7 @@ Sample file: `../assets/sample-input.json` (report_type = `dkms_staging_daily_te
 | `promotion_rules.known_issue_is_blocking` | When `true`, known issues are blocking (default false) |
 | `promotion_rules.unmatched_failure_requires_review` | When `true`, unmatched failures are treated as blocking (default true) |
 | `promotion_rules.blocking_conditions` | Descriptive text of the blocking conditions; the script implements their semantics: unmatched failures, KCL/Autoconf-related failures, known issues (when known_issue_is_blocking=true) |
-| `open_issue_columns` | Column names and order for the Open Issue List; supports Key / Summary / Affected Test Cases / ASIC / Priority / Triage Assignment / Assignee / Reporter / Open Days / Created; unknown columns render as `-` |
+| `open_issue_columns` | Column names and order for the Open Issue List; supports Key / Summary / Affected Test Cases / ASIC / Priority / Triage Assignment / Assignee / Reporter / Open Days (the template renders these 9; unsupported names are ignored with a warning) |
 | `notes` | Reading This Report paragraphs; the first one goes first, the rest follow the Contact line |
 | `contact` | Contact email; rendered as "Contact: <mailto link>" |
 

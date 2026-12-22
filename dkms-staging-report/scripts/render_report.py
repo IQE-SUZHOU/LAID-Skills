@@ -3,81 +3,105 @@
 
 Input: JSON following the "Reporting Agent Sample Input Data" schema
 (see references/input-schema.md). Code computes statistics, failure -> open
-issue matching and the promotion conclusion; the HTML layout mirrors the
-bundled template reference (assets/template-reference.jpg).
+issue matching and the promotion conclusion; the HTML is rendered with the
+shared Jinja2 template assets/template.html (template v3.0.0, kept in sync
+with the offline-report-html skill).
 
 Exit codes: 0 ok; 1 input read/parse error; 2 schema error;
 3 output rendered but `expected` check mismatched.
 """
 
 import argparse
-import html
+import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
+SKILL_ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE_PATH = SKILL_ROOT / "assets" / "template.html"
+TEMPLATE_VERSION = "3.0.0"
+
 REPORT_TITLES = {
     "dkms_staging_daily_test": "Linux DKMS Staging Daily Test Report",
 }
 
-OS_DISPLAY = {"ubuntu": "Ubuntu", "rhel": "RHEL", "debian": "Debian", "sles": "SLES"}
+OS_VENDOR_LABELS = {"ubuntu": "Ubuntu", "rhel": "RHEL", "debian": "Debian", "sles": "SLES"}
 
 DEFAULT_ISSUE_COLUMNS = [
     "Key", "Summary", "Affected Test Cases", "ASIC", "Priority",
     "Triage Assignment", "Assignee", "Reporter", "Open Days",
 ]
 
-COLUMN_FIELDS = {
-    "Key": "key",
-    "Summary": "summary",
-    "Affected Test Cases": "affected_test_cases",
-    "ASIC": "asic",
-    "Priority": "priority",
-    "Triage Assignment": "triage_assignment",
-    "Assignee": "assignee",
-    "Reporter": "reporter",
-    "Open Days": "open_days",
-    "Created": "created",
-}
-
-COLUMN_CLASSES = {
-    "key": "col-key",
-    "summary": "col-summary",
-    "affected_test_cases": "col-affected",
-    "open_days": "col-days",
-    "created": "col-days",
+ISSUE_COLUMN_TYPES = {
+    "Key": "text",
+    "Summary": "text",
+    "Affected Test Cases": "text",
+    "ASIC": "text",
+    "Priority": "text",
+    "Triage Assignment": "text",
+    "Assignee": "text",
+    "Reporter": "text",
+    "Open Days": "num",
 }
 
 
-def esc(value):
-    return html.escape(str(value), quote=True)
+def int_fmt(value):
+    return f"{value:,.0f}"
+
+
+def pct(value, digits=1):
+    return f"{value:.{digits}f}%"
+
+
+def canonical_json(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def data_digest(data):
+    return hashlib.sha256(canonical_json(data).encode("utf-8")).hexdigest()
+
+
+def built_at_text():
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    stamp = datetime.fromtimestamp(int(epoch)) if epoch else datetime.now()
+    return stamp.strftime("%Y-%m-%d %H:%M")
+
+
+def expand_asic_tokens(value):
+    """Expand shorthand ASIC strings such as 'Navi2x/3x/4x' into full tokens."""
+    parts = [part.strip() for part in value.split("/")]
+    if any(not part for part in parts):
+        raise ValueError("ASIC string contains an empty segment")
+    match = re.match(r"^([A-Za-z]+)", parts[0])
+    prefix = match.group(1) if match else ""
+    tokens = []
+    for index, part in enumerate(parts):
+        if index > 0 and re.match(r"^\d", part):
+            if not prefix:
+                raise ValueError(
+                    "cannot expand ASIC shorthand segment '%s' without an alphabetic prefix" % part
+                )
+            part = prefix + part
+        tokens.append(part)
+    return tokens
+
+
+def vendor_label(key):
+    return OS_VENDOR_LABELS.get(key, key[:1].upper() + key[1:])
 
 
 def safe_url(url):
     if not url:
-        return None
+        return ""
     url = str(url).strip()
-    if re.match(r"^(https?://|mailto:)", url, re.I):
+    if re.match(r"^https?://", url, re.I):
         return url
-    return None
-
-
-def link(url, text):
-    href = safe_url(url)
-    if href:
-        return '<a href="%s">%s</a>' % (esc(href), esc(text))
-    return esc(text)
-
-
-def fmt_date(value):
-    if not value:
-        return "-"
-    try:
-        return datetime.strptime(str(value), "%Y-%m-%d").strftime("%m/%d/%y")
-    except ValueError:
-        return str(value)
+    return ""
 
 
 def split_test_cases(value):
@@ -86,10 +110,18 @@ def split_test_cases(value):
     return [t for t in re.split(r"[,;/]+", str(value)) if t.strip()]
 
 
-def cell(value):
-    if value is None or value == "":
+def text(value):
+    if value is None:
         return "-"
-    return str(value)
+    value = str(value).strip()
+    return value if value else "-"
+
+
+def count(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 def derive_title(data, override):
@@ -221,188 +253,258 @@ def check_expected(data, computed):
     return ok, lines
 
 
-def render_os_cell(test_scope):
-    parts = []
-    std = test_scope.get("standard_os") or {}
-    if std:
-        items = []
-        for cat, values in std.items():
-            name = OS_DISPLAY.get(str(cat).lower(), str(cat).title())
-            items.append("<li>%s: %s</li>" % (esc(name), esc(" / ".join(values))))
-        parts.append(
-            '<div class="os-block"><div class="os-title">Standard OS</div>'
-            "<ul>%s</ul></div>" % "".join(items)
-        )
-    cust = test_scope.get("customer_os") or []
-    if cust:
-        parts.append(
-            '<div class="os-block"><div class="os-title">Customer OS</div>'
-            "<ul><li>%s</li></ul></div>" % esc(" / ".join(cust))
-        )
-    return "".join(parts) or "-"
+def _mapping_from_issues(issues, raw_failed):
+    """Fallback when `expected` is absent: match failures by affected test cases."""
+    mapping = {}
+    for fc in raw_failed:
+        fc = fc if isinstance(fc, dict) else {}
+        case_id = text(fc.get("id"))
+        tc = str(fc.get("test_case", "")).strip()
+        if not tc:
+            continue
+        for issue in issues:
+            if tc in split_test_cases(issue["affected_test_cases"]):
+                mapping[case_id] = issue["key"]
+                break
+    return mapping
 
 
-def render_open_issues(open_issues, columns):
-    head = "".join(
-        '<th class="%s">%s</th>' % (COLUMN_CLASSES.get(COLUMN_FIELDS.get(c, ""), ""), esc(c))
-        for c in columns
-    )
-    body = []
-    for issue in open_issues:
-        cells = []
-        for col in columns:
-            field = COLUMN_FIELDS.get(col)
-            cls = COLUMN_CLASSES.get(field, "")
-            if field == "key":
-                inner = link(issue.get("url"), cell(issue.get("key")))
-            elif field is None:
-                inner = "-"
-            else:
-                inner = esc(cell(issue.get(field)))
-            cells.append('<td class="%s">%s</td>' % (cls, inner))
-        body.append("<tr>%s</tr>" % "".join(cells))
-    if not body:
-        body.append('<tr><td colspan="%d">None</td></tr>' % max(len(columns), 1))
-    return "<thead><tr>%s</tr></thead><tbody>%s</tbody>" % (head, "".join(body))
+def build_context(data, computed, title, digest, built_at):
+    """Build the template context shared with the offline-report-html template."""
+    build_raw = data.get("build") if isinstance(data.get("build"), dict) else {}
+    build = {
+        "build_id": text(build_raw.get("build_id")),
+        "commit": text(build_raw.get("commit")),
+        "commit_url": safe_url(build_raw.get("commit_url")),
+        "report_date": text(build_raw.get("report_date")),
+        "branch": text(build_raw.get("branch")),
+        "jenkins_job_url": safe_url(build_raw.get("jenkins_job_url")),
+    }
+
+    scope = data.get("test_scope") if isinstance(data.get("test_scope"), dict) else {}
+    standard_os = scope.get("standard_os") if isinstance(scope.get("standard_os"), dict) else {}
+    os_standard = [
+        {"vendor": vendor_label(str(key)), "versions": [str(v) for v in (versions or [])]}
+        for key, versions in standard_os.items()
+    ]
+    os_customer = [str(v) for v in (scope.get("customer_os") or [])]
+    product_family_names = [str(v) for v in (scope.get("product_families") or [])]
+
+    results = data.get("test_results") if isinstance(data.get("test_results"), dict) else {}
+    families = []
+    for fam in results.get("per_product_family") or []:
+        fam = fam if isinstance(fam, dict) else {}
+        executed = count(fam.get("executed"))
+        passed = count(fam.get("passed"))
+        failed = count(fam.get("failed"))
+        families.append({
+            "product_family": text(fam.get("product_family")),
+            "executed": executed,
+            "passed": passed,
+            "failed": failed,
+            "pass_rate": passed / executed * 100 if executed else 0.0,
+        })
+
+    totals = computed["totals"]
+    total_executed = totals["executed"]
+    total_passed = totals["passed"]
+    total_failed = totals["failed"]
+    pass_rate = total_passed / total_executed * 100 if total_executed else 0.0
+
+    issues = []
+    for issue in data.get("open_issues") or []:
+        issue = issue if isinstance(issue, dict) else {}
+        asic_raw = text(issue.get("asic"))
+        try:
+            asic_tokens = expand_asic_tokens(asic_raw) if asic_raw != "-" else []
+        except ValueError:
+            asic_tokens = [asic_raw] if asic_raw != "-" else []
+        triage_raw = issue.get("triage_assignment")
+        triage_text = str(triage_raw) if triage_raw is not None and str(triage_raw).strip() else "-"
+        key = text(issue.get("key"))
+        tracker = text(issue.get("tracker"))
+        summary = text(issue.get("summary"))
+        affected = text(issue.get("affected_test_cases"))
+        priority = text(issue.get("priority"))
+        assignee = text(issue.get("assignee"))
+        reporter = text(issue.get("reporter"))
+        created = text(issue.get("created"))
+        open_days = count(issue.get("open_days"))
+        search_parts = [
+            key, tracker, summary, affected, asic_raw, *asic_tokens,
+            priority, triage_text,
+            *(["unassigned"] if triage_raw is None else []),
+            assignee, reporter, created,
+        ]
+        if open_days >= 90:
+            aging = "age-critical"
+        elif open_days >= 30:
+            aging = "age-warn"
+        else:
+            aging = ""
+        issues.append({
+            "key": key,
+            "url": safe_url(issue.get("url")),
+            "summary": summary,
+            "affected_test_cases": affected,
+            "asic_tokens": asic_tokens,
+            "asic_text": "/".join(asic_tokens) or "-",
+            "priority": priority,
+            "triage_text": triage_text,
+            "assignee": assignee,
+            "reporter": reporter,
+            "open_days": open_days,
+            "aging": aging,
+            "search_text": " ".join(search_parts).lower(),
+        })
+
+    issue_count = len(issues)
+    long_open_count = sum(1 for it in issues if it["open_days"] >= 90)
+
+    aging_defs = [
+        ("0-7d", 0, 7, "#2bb39a"),
+        ("8-30d", 8, 30, "#2f6fed"),
+        ("31-89d", 31, 89, "#f0a92e"),
+        ("90d+", 90, None, "#d92d20"),
+    ]
+    aging_buckets = [
+        {
+            "label": label,
+            "color": color,
+            "value": sum(
+                1 for it in issues
+                if it["open_days"] >= lo and (hi is None or it["open_days"] <= hi)
+            ),
+        }
+        for label, lo, hi, color in aging_defs
+    ]
+
+    priorities = sorted({it["priority"] for it in issues})
+    asic_options = []
+    for it in issues:
+        for token in it["asic_tokens"]:
+            if token not in asic_options:
+                asic_options.append(token)
+
+    expected = data.get("expected") if isinstance(data.get("expected"), dict) else {}
+    mapping = expected.get("failure_issue_mapping")
+    raw_failed = results.get("failed_cases") or []
+    if not isinstance(mapping, dict):
+        mapping = _mapping_from_issues(issues, raw_failed)
+    url_by_key = {it["key"]: it["url"] for it in issues}
+    failed_cases = []
+    for fc in raw_failed:
+        fc = fc if isinstance(fc, dict) else {}
+        case_id = text(fc.get("id"))
+        issue_key = str(mapping.get(case_id, "") or "")
+        failed_cases.append({
+            "id": case_id,
+            "test_case": text(fc.get("test_case")),
+            "product_family": text(fc.get("product_family")),
+            "asic": text(fc.get("asic")),
+            "os": text(fc.get("os")),
+            "error_summary": text(fc.get("error_summary")),
+            "log_url": safe_url(fc.get("log_url")),
+            "issue_key": issue_key,
+            "issue_url": url_by_key.get(issue_key, ""),
+            "mapped": bool(issue_key),
+        })
+
+    config = data.get("report_config") if isinstance(data.get("report_config"), dict) else {}
+    rules_raw = config.get("promotion_rules") if isinstance(config.get("promotion_rules"), dict) else {}
+    rules = {
+        "known_issue_is_blocking": bool(rules_raw.get("known_issue_is_blocking", False)),
+        "unmatched_failure_requires_review": bool(
+            rules_raw.get("unmatched_failure_requires_review", True)
+        ),
+        "blocking_conditions": [str(c) for c in (rules_raw.get("blocking_conditions") or [])],
+    }
+    rule_parts = [
+        "Known issues are blocking" if rules["known_issue_is_blocking"]
+        else "Known issues are not blocking",
+        "Unmatched failures require review" if rules["unmatched_failure_requires_review"]
+        else "Unmatched failures do not require review",
+    ]
+    promotion_rules_text = "; ".join(rule_parts) + "."
+    if rules["blocking_conditions"]:
+        promotion_rules_text += (
+            " Blocking conditions: " + "; ".join(rules["blocking_conditions"]) + "."
+        )
+
+    configured_columns = config.get("open_issue_columns") or DEFAULT_ISSUE_COLUMNS
+    issue_columns = []
+    unknown_columns = []
+    for name in configured_columns:
+        if name in ISSUE_COLUMN_TYPES:
+            issue_columns.append({"name": name, "type": ISSUE_COLUMN_TYPES[name]})
+        else:
+            unknown_columns.append(str(name))
+    if unknown_columns:
+        computed["warnings"].append(
+            "unsupported open_issue_columns ignored: " + ", ".join(unknown_columns)
+        )
+
+    conclusion = computed["conclusion"]
+    promotion = {
+        "conclusion": conclusion,
+        "status": "promotable" if conclusion == "PROMOTABLE" else "blocked",
+    }
+
+    notes = [str(n) for n in (config.get("notes") or [])]
+    contact = config.get("contact")
+    if contact is None:
+        contact = ""
+
+    return {
+        "report_title": title,
+        "notice": str(data.get("sanitization_note") or ""),
+        "build": build,
+        "os_standard": os_standard,
+        "os_customer": os_customer,
+        "families": families,
+        "product_family_names": product_family_names,
+        "total_executed": total_executed,
+        "total_passed": total_passed,
+        "total_failed": total_failed,
+        "pass_rate": pass_rate,
+        "promotion": promotion,
+        "promotion_rules_text": promotion_rules_text,
+        "failed_cases": failed_cases,
+        "failed_case_count": len(failed_cases),
+        "issues": issues,
+        "issue_count": issue_count,
+        "long_open_count": long_open_count,
+        "issue_columns": issue_columns,
+        "aging_buckets": aging_buckets,
+        "priorities": priorities,
+        "asic_options": asic_options,
+        "footer_notes": notes,
+        "contact": str(contact),
+        "template_version": TEMPLATE_VERSION,
+        "data_digest": digest,
+        "built_at": built_at,
+    }
 
 
 def render_html(data, computed, title):
-    build = data.get("build") or {}
-    scope = data.get("test_scope") or {}
-    results = data.get("test_results") or {}
-    config = data.get("report_config") or {}
-    families = results.get("per_product_family") or []
-    open_issues = data.get("open_issues") or []
-
-    columns = config.get("open_issue_columns") or DEFAULT_ISSUE_COLUMNS
-    columns = [c for c in columns]
-
-    report_date = fmt_date(build.get("report_date"))
-    totals = computed["totals"]
-
-    sanitize = ""
-    if data.get("sanitized"):
-        note = data.get("sanitization_note") or "Build data, issue keys, names, summaries, and links are placeholders."
-        sanitize = '<p class="sanitize-note">Sanitized sample. %s</p>' % esc(note)
-
-    family_rows = "".join(
-        "<tr><td>%s</td><td>%s</td><td class=\"passed\">%s</td><td class=\"failed\">%s</td></tr>"
-        % (esc(fam.get("product_family", "-")), esc(fam.get("executed", 0)),
-           esc(fam.get("passed", 0)), esc(fam.get("failed", 0)))
-        for fam in families
+    if not TEMPLATE_PATH.is_file():
+        raise FileNotFoundError("Template not found: %s" % TEMPLATE_PATH)
+    digest = data_digest(data)
+    stamp = built_at_text()
+    context = build_context(data, computed, title, digest, stamp)
+    env = Environment(
+        loader=FileSystemLoader(str(TEMPLATE_PATH.parent)),
+        undefined=StrictUndefined,
+        autoescape=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
     )
-
-    promotable = computed["conclusion"] == "PROMOTABLE"
-    conclusion_cls = "conclusion" if promotable else "conclusion not-promotable"
-
-    notes = config.get("notes") or []
-    contact = config.get("contact")
-    note_html = ""
-    if notes:
-        note_html += '<p class="read-note">%s</p>' % esc(notes[0])
-    if contact:
-        note_html += '<p class="read-note">Contact: <a href="mailto:%s">%s</a></p>' % (esc(contact), esc(contact))
-    for extra in notes[1:]:
-        note_html += '<p class="read-note">%s</p>' % esc(extra)
-
-    product_families = scope.get("product_families") or []
-    commit = link(build.get("commit_url"), cell(build.get("commit")))
-
-    return """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · {date}</title>
-<style>
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; background: #ffffff; color: #333333; font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 15px; line-height: 1.55; }}
-  .page {{ max-width: 1160px; margin: 0 auto; }}
-  .report-header {{ background: #D9E2F2; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 15px 28px; }}
-  .report-header h1 {{ margin: 0; font-size: 23px; font-weight: 700; color: #1F3864; }}
-  .report-date {{ font-size: 16px; color: #1F3864; white-space: nowrap; }}
-  .content {{ padding: 0 28px 40px; }}
-  .sanitize-note {{ color: #8A4B00; margin: 18px 0 0; }}
-  h2.section {{ font-size: 19px; font-weight: 700; color: #1F3864; margin: 30px 0 12px; }}
-  table {{ width: 100%; border-collapse: collapse; }}
-  th, td {{ border: 1px solid #9DB8D9; padding: 11px 14px; vertical-align: middle; text-align: left; font-size: 15px; }}
-  th {{ background: #D9E2F2; color: #1F3864; font-weight: 700; }}
-  .build-summary td.label {{ background: #EEF3F9; color: #1F3864; width: 250px; }}
-  .os-title {{ color: #1F3864; font-weight: 700; margin: 2px 0 6px; }}
-  .os-block ul {{ margin: 0 0 12px 0; padding-left: 22px; }}
-  .os-block:last-child ul {{ margin-bottom: 2px; }}
-  .stats .passed {{ color: #2E7D32; font-weight: 700; }}
-  .stats .failed {{ color: #C62828; font-weight: 700; }}
-  td.passed {{ color: #2E7D32; font-weight: 700; }}
-  td.failed {{ color: #C62828; font-weight: 700; }}
-  .per-family th {{ text-align: right; }}
-  .per-family th:first-child {{ text-align: left; }}
-  .per-family td {{ text-align: right; }}
-  .per-family td:first-child {{ text-align: left; }}
-  .conclusion {{ margin-top: 4px; text-align: center; font-size: 27px; font-weight: 700; letter-spacing: 1px; padding: 20px 16px; background: #E8F5E9; border: 2px solid #81C784; color: #2E7D32; }}
-  .conclusion.not-promotable {{ background: #FBE9E7; border-color: #E57373; color: #C62828; }}
-  .open-issues .col-key {{ width: 9%; }}
-  .open-issues .col-summary {{ width: 25%; }}
-  .open-issues .col-affected {{ width: 11%; }}
-  .open-issues .col-days {{ width: 8%; text-align: right; }}
-  .read-note {{ margin: 8px 0; }}
-  a {{ color: #1F4E9C; }}
-  @media print {{ .page {{ max-width: none; }} }}
-</style>
-</head>
-<body>
-<div class="page">
-  <div class="report-header">
-    <h1>{title}</h1>
-    <span class="report-date">{date}</span>
-  </div>
-  <div class="content">
-    {sanitize}
-    <h2 class="section">Build Summary</h2>
-    <table class="build-summary">
-      <tbody>
-        <tr><td class="label">Build ID</td><td>{build_id}</td></tr>
-        <tr><td class="label">Commit</td><td>{commit}</td></tr>
-        <tr><td class="label">Report Date</td><td>{date}</td></tr>
-        <tr><td class="label">Branch</td><td>{branch}</td></tr>
-        <tr><td class="label">OS</td><td>{os_cell}</td></tr>
-        <tr><td class="label">Product Family</td><td>{families}</td></tr>
-        <tr><td class="label">Executed / Passed / Failed</td><td class="stats">{executed} / <span class="passed">{passed}</span> / <span class="failed">{failed}</span></td></tr>
-      </tbody>
-    </table>
-    <h2 class="section">Promotion Conclusion</h2>
-    <div class="{conclusion_cls}">{conclusion}</div>
-    <h2 class="section">Per-Product Family Results</h2>
-    <table class="per-family">
-      <thead><tr><th>Product Family</th><th>Executed</th><th>Passed</th><th>Failed</th></tr></thead>
-      <tbody>{family_rows}</tbody>
-    </table>
-    <h2 class="section">Open Issue List</h2>
-    <table class="open-issues">{open_issues}</table>
-    <h2 class="section">Reading This Report</h2>
-    <div class="read-notes">{note_html}</div>
-  </div>
-</div>
-</body>
-</html>
-""".format(
-        title=esc(title),
-        date=esc(report_date),
-        sanitize=sanitize,
-        build_id=esc(cell(build.get("build_id"))),
-        commit=commit,
-        branch=esc(cell(build.get("branch"))),
-        os_cell=render_os_cell(scope),
-        families=esc(" / ".join(product_families)) if product_families else "-",
-        executed=esc(totals["executed"]),
-        passed=esc(totals["passed"]),
-        failed=esc(totals["failed"]),
-        conclusion_cls=conclusion_cls,
-        conclusion=esc(computed["conclusion"]),
-        family_rows=family_rows,
-        open_issues=render_open_issues(open_issues, columns),
-        note_html=note_html,
+    env.filters.update(int_fmt=int_fmt, pct=pct)
+    html = env.get_template(TEMPLATE_PATH.name).render(**context)
+    header = "<!-- build: template v%s | data sha256:%s | %s -->\n" % (
+        TEMPLATE_VERSION, digest[:10], stamp,
     )
+    return header + html
 
 
 def print_summary(data, computed, title, out_path, expected_result):
@@ -410,7 +512,7 @@ def print_summary(data, computed, title, out_path, expected_result):
     print("== Report ==")
     print("Title: %s" % title)
     print("Build: %s (%s, %s)" % (
-        build.get("build_id", "-"), fmt_date(build.get("report_date")), build.get("branch", "-")))
+        build.get("build_id", "-"), build.get("report_date", "-"), build.get("branch", "-")))
     print()
     print("== Statistics ==")
     t = computed["totals"]
@@ -470,7 +572,11 @@ def main():
     computed = compute(data)
     expected_result = check_expected(data, computed)
 
-    page = render_html(data, computed, title)
+    try:
+        page = render_html(data, computed, title)
+    except Exception as exc:
+        print("ERROR: cannot render report: %s" % exc, file=sys.stderr)
+        return 1
     out_path = Path(args.output) if args.output else in_path.with_suffix(".report.html")
     try:
         out_path.write_text(page, encoding="utf-8")

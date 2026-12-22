@@ -5,7 +5,7 @@ description: "Render the Linux DKMS Staging Daily Test Report (single-file HTML)
 
 # DKMS Staging Daily Test Report Renderer
 
-Renders structured input JSON into a single-file HTML **Linux DKMS Staging Daily Test Report**. The layout baseline is the bundled local reference image `assets/template-reference.jpg`; the rendering pipeline has no external dependencies.
+Renders structured input JSON into a single-file HTML **Linux DKMS Staging Daily Test Report**. The HTML is rendered from the shared Jinja2 template `assets/template.html` (template v3.0.0, kept in sync with the `offline-report-html` skill); the visual reference is `assets/template-reference.jpg`.
 
 Principle (from the LAI implementation plan): **code computes, the model writes**. The script owns statistics, failure matching, and conclusion derivation. It never fabricates data, and it draws no root-cause or regression conclusions without supporting evidence.
 
@@ -29,7 +29,7 @@ Smoke test with the bundled sample (run from the skill directory):
 python3 scripts/render_report.py assets/sample-input.json -o /tmp/sample-report.html
 ```
 
-- Standard-library Python 3 only; nothing to install.
+- Python 3 + Jinja2 (`pip install jinja2`); no other dependencies.
 - When `-o` is omitted, output goes to `<input>.report.html` next to the input file.
 - `--title` overrides the default report title.
 - For PDF/PNG, open the HTML in a browser and print or screenshot it (Chrome: `--headless --print-to-pdf`).
@@ -41,15 +41,17 @@ python3 scripts/render_report.py assets/sample-input.json -o /tmp/sample-report.
 
 Required minimum: `build`, `test_scope`, `test_results`. Optional: `open_issues`, `report_config`, `expected`. When `expected` is present, the script automatically runs a replay check.
 
-## Output structure (matches the template)
+## Output structure (matches `assets/template.html`)
 
-1. **Header band**: report title plus the date on the right (`report_date` formatted as MM/DD/YY)
-2. **Sanitized notice**: shown only when `sanitized: true`; displays `sanitization_note`
-3. **Build Summary**: Build ID, Commit (link), Report Date, Branch, OS (Standard OS grouped by distribution plus Customer OS), Product Family, Executed / Passed / Failed (passed in green, failed in red)
-4. **Promotion Conclusion**: full-width banner; green `PROMOTABLE` or red `NOT PROMOTABLE`
-5. **Per-Product Family Results**: executed/passed/failed per product family
-6. **Open Issue List**: columns come from `report_config.open_issue_columns` (9 by default); Key renders as a link; empty values render as `-`
-7. **Reading This Report**: `notes` entries (first one first), the Contact line, then the remaining notes
+1. **Title bar**: report title plus the report date
+2. **Sanitized notice**: `sanitization_note` shown beneath the title bar when non-empty
+3. **Build Summary**: Build ID, Commit (link), Report Date, Branch, Jenkins Job link (when present), OS (Standard OS grouped by distribution plus Customer OS), Product Family, Executed / Passed / Failed (passed in green, failed in red)
+4. **Promotion Conclusion**: full-width banner; green `PROMOTABLE` or red `NOT PROMOTABLE`, with the promotion-rules caption
+5. **Failed Cases**: sortable table (ID, Test Case, Product Family, ASIC, OS, Error Summary, Mapped Issue, Log); Mapped Issue comes from `expected.failure_issue_mapping` (falling back to `affected_test_cases` matching when `expected` is absent)
+6. **Per-Product Family Results**: executed / passed / failed / pass rate per product family, with a totals row
+7. **Open Issue List**: columns come from `report_config.open_issue_columns` (9 supported columns by default); Key renders as a link; empty values render as `-`; search, priority/ASIC filters, column sorting, aging chips and highlights, and a Print / Export PDF button run locally in the browser
+8. **Reading This Report**: `notes` entries, then the Contact line
+9. **Footer**: template version, data SHA-256 digest, and build timestamp
 
 ## Business rules (conclusion derivation)
 
@@ -69,11 +71,12 @@ When the input contains `expected`:
 - stdout prints an `== Expected check (PASS|FAIL) ==` breakdown
 - **Exit codes**: `0` success; `1` input read failure; `2` missing required schema sections; `3` rendered but expected mismatch
 
-## Visual spec (do not change casually)
+## Template and visual spec (do not change casually)
 
-- Fonts: Segoe UI / system-ui stack; body 15px, title 23px, section headings 19px, conclusion 27px
-- Palette: header band `#D9E2F2`, navy `#1F3864`, body `#333333`, table borders `#9DB8D9`, label cells `#EEF3F9`, green `#2E7D32`, red `#C62828`, links `#1F4E9C`, sanitized notice `#8A4B00`, conclusion green bg `#E8F5E9` / border `#81C784` (red bg `#FBE9E7` / border `#E57373`)
-- Page max width 1160px; Open Issue table widths: Key 9% / Summary 25% / Affected 11% / Open Days 8%
+- The HTML comes from `assets/template.html` (Jinja2 with `StrictUndefined` and autoescape on; formatting via the `int_fmt` / `pct` filters). Keep it in sync with the `offline-report-html` skill template instead of forking layout or styles into the script.
+- Provenance markers are written into the output: the `<!-- build: template vX | data sha256:… | timestamp -->` header line and `<meta name="generator" content="report-template vX">`; `TEMPLATE_VERSION` in `scripts/render_report.py` must match the template version.
+- Color semantics: Passed green, Failed red; Promotion `promotable` green / `blocked` red; Open Days 30–89 amber, ≥90 red.
+- Print: `@page` A4, `thead` repeats across pages, `break-inside: avoid`, `.no-print` hidden when printing.
 
 ## Prohibitions
 

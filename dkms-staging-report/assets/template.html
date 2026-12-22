@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Offline proof: block all network requests; styles and scripts must be inline. Removing this line still works, but "offline" would no longer be verifiable. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="generator" content="report-template v{{ template_version }}">
+<title>{{ report_title }} · {{ build.report_date }}</title>
+<style>
+:root{
+  --navy:#1f3a5f; --ink:#1f2937; --ink-2:#374151; --muted:#5b6b7c; --faint:#8a97a6;
+  --line:#c9d8e8; --line-2:#e4ecf5; --header-bg:#dbe8f5; --label-bg:#eef4fa; --bg:#eef2f6;
+  --paper:#fff; --accent:#1a5fb4; --link:#1a5fb4;
+  --pass:#188038; --fail:#c5221f; --warn:#b54708;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--ink);font-size:13.5px;line-height:1.6;
+  font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,"Noto Sans",sans-serif;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+.report{max-width:1220px;margin:28px auto;background:var(--paper);border-radius:10px;
+  box-shadow:0 1px 2px rgba(16,24,40,.06),0 12px 32px rgba(16,24,40,.08);padding-bottom:30px}
+.content{padding:0 34px}
+
+/* ---------- Top title bar ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:18px 34px;margin-bottom:14px;border-radius:10px 10px 0 0;
+  background:linear-gradient(90deg,#dbe8f5,#eaf2fb);border-bottom:1px solid #c6d8ea}
+.topbar h1{margin:0;font-size:21px;font-weight:700;color:var(--navy);letter-spacing:-.01em}
+.topbar-date{font-size:15px;color:var(--navy);white-space:nowrap}
+.notice{margin:0 0 4px;color:#9a5b00;font-size:13px}
+
+/* ---------- Section headings ---------- */
+h2.sec-title{font-size:15px;font-weight:700;color:var(--navy);margin:24px 0 9px}
+.sec-head-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-head-row h2.sec-title{margin-right:0}
+.sec-meta{margin-left:auto;font-size:12px;color:var(--muted)}
+
+/* ---------- Build Summary key/value table ---------- */
+table.kv{width:100%;border-collapse:collapse;font-size:13.5px}
+table.kv th,table.kv td{border:1px solid var(--line);padding:10px 14px;vertical-align:top;text-align:left}
+table.kv th{width:240px;background:var(--label-bg);color:var(--navy);font-weight:500}
+table.kv td{background:#fff;color:var(--ink)}
+.os-group h3{margin:0 0 3px;font-size:13.5px;font-weight:700;color:var(--navy)}
+.os-group h3:not(:first-child){margin-top:11px}
+.os-list{margin:0;padding-left:20px}
+.os-list li{margin:1px 0;line-height:1.55}
+.os-list strong{font-weight:600}
+.totals .pass{color:var(--pass);font-weight:700}
+.totals .fail{color:var(--fail);font-weight:700}
+a{color:var(--link)}
+
+/* ---------- Promotion banner ---------- */
+.banner{padding:11px 16px;text-align:center;font-size:15px;font-weight:700;letter-spacing:.05em;
+  border:1px solid transparent;border-radius:3px}
+.banner-promotable{background:#e7f5ea;border-color:#b7dfc3;color:#1b7a34}
+.banner-conditional{background:#fff6e5;border-color:#f0cf98;color:#9a5b00}
+.banner-blocked{background:#fdecea;border-color:#f0b8b5;color:#b42318}
+
+/* ---------- Tables ---------- */
+.table-wrap{overflow-x:auto}
+table.data-table{width:100%;border-collapse:collapse;font-size:13px}
+table.data-table th,table.data-table td{border:1px solid #d5e1ee;padding:7px 10px;vertical-align:top;text-align:left}
+table.data-table thead th{background:var(--header-bg);color:#16395f;font-weight:600;white-space:nowrap;padding:0}
+table.data-table thead th[data-type=num]{text-align:right}
+.sort-btn{display:flex;align-items:center;gap:4px;width:100%;padding:8px 10px;border:0;background:none;
+  font:inherit;color:inherit;cursor:pointer;white-space:nowrap;text-align:left}
+th[data-type=num] .sort-btn{justify-content:flex-end}
+.sort-btn:hover{color:#0b2545}
+.arrow{font-size:9px;opacity:.3;line-height:1}
+th[aria-sort] .arrow{opacity:1;color:var(--accent)}
+table.data-table tbody tr:hover{background:#f8fbff}
+table.data-table tbody tr[hidden]{display:none}
+table.data-table td.pass{color:var(--pass);font-weight:600}
+table.data-table td.fail{color:var(--fail);font-weight:600}
+table.data-table tfoot td{background:#f5f9fc;font-weight:700;border:1px solid #d5e1ee}
+table.issues{font-size:12.5px}
+table.issues td{white-space:nowrap}
+table.issues td.wrap{white-space:normal;min-width:210px;line-height:1.5}
+table.issues td.summary-cell{min-width:230px}
+table.issues td.key-cell a{color:var(--link);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+table.issues td.num{text-align:right}
+td.age-warn{color:var(--warn);font-weight:600}
+td.age-critical{color:var(--fail);font-weight:700}
+
+/* ---------- Toolbar / filters ---------- */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
+.toolbar input[type=search],.toolbar select{padding:7px 10px;border:1px solid var(--line);border-radius:5px;
+  font:inherit;font-size:13px;color:var(--ink);background:#fff}
+.toolbar input[type=search]{min-width:250px;flex:0 1 280px}
+.btn{padding:7px 14px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink-2);
+  font:inherit;font-size:13px;cursor:pointer}
+.btn:hover{border-color:#9db7d3;background:#f6f9fc}
+.btn-link{border-color:transparent;background:none;color:var(--link);text-decoration:underline;padding-left:4px;padding-right:4px}
+.count{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.aging-chips{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 4px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);
+  border-radius:999px;background:#f7fafd;font-size:12px;color:var(--ink-2)}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.chip b{font-weight:700;color:var(--navy)}
+.empty{display:none;margin-top:12px;padding:24px;border:1px dashed var(--line);border-radius:8px;
+  text-align:center;font-size:13px;color:var(--faint)}
+.empty.show{display:block}
+
+/* ---------- Captions ---------- */
+.caption{margin:6px 0 0;font-size:12px;color:var(--muted)}
+
+/* ---------- Reading This Report ---------- */
+.reading{margin-top:24px;padding:15px 18px;background:var(--label-bg);border:1px solid var(--line);border-radius:4px}
+.reading h2{margin:0 0 7px;font-size:14px;font-weight:700;color:var(--navy)}
+.reading p{margin:5px 0;font-size:13px;color:var(--ink)}
+.reading a{color:var(--link);text-decoration:underline;text-underline-offset:2px}
+
+/* ---------- Footer ---------- */
+.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:20px;padding-top:11px;
+  border-top:1px solid var(--line-2);font-size:11px;color:var(--faint)}
+
+/* Screen only: A4 print width is about 700px, so omitting `screen` would falsely trigger the mobile single-column layout */
+@media screen and (max-width:820px){
+  .report{margin:0;padding-bottom:22px;border-radius:0}
+  .topbar{padding:14px 16px;border-radius:0;flex-wrap:wrap}
+  .content{padding:0 16px}
+  table.kv th{width:150px}
+  .count{margin-left:0;width:100%}
+}
+
+@media print{
+  @page{size:A4;margin:11mm 10mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{background:#fff;font-size:11.5px}
+  .report{max-width:none;margin:0;padding:0;border-radius:0;box-shadow:none}
+  .topbar{border-radius:0;padding:13px 18px;margin-bottom:10px}
+  .content{padding:0 6px}
+  .no-print{display:none!important}
+  h2.sec-title{margin-top:16px;margin-bottom:7px;break-after:avoid}
+  .table-wrap{overflow:visible}
+  .banner,.reading,tr,.kpi{break-inside:avoid}
+  table.kv th,table.kv td{padding:7px 10px}
+  table.data-table th,table.data-table td{padding:6px 8px}
+  table.data-table thead{display:table-header-group}
+  table.data-table tfoot{display:table-row-group}
+  .sort-btn{padding:7px 8px}
+  .page-break{break-before:page}
+}
+</style>
+</head>
+<body>
+<main class="report">
+
+  <header class="topbar">
+    <h1>{{ report_title }}</h1>
+    <span class="topbar-date">{{ build.report_date }}</span>
+  </header>
+
+  <div class="content">
+    {% if notice %}
+    <p class="notice">{{ notice }}</p>
+    {% endif %}
+
+    <!-- Build Summary: every value comes from build-time aggregation; the template hardcodes no numbers -->
+    <section>
+      <h2 class="sec-title">Build Summary</h2>
+      <table class="kv">
+        <tbody>
+          <tr><th>Build ID</th><td>{{ build.build_id }}</td></tr>
+          <tr><th>Commit</th><td>
+            {% if build.commit_url %}<a href="{{ build.commit_url }}" target="_blank" rel="noopener">{{ build.commit }}</a>{% else %}{{ build.commit }}{% endif %}
+          </td></tr>
+          <tr><th>Report Date</th><td>{{ build.report_date }}</td></tr>
+          <tr><th>Branch</th><td>{{ build.branch }}</td></tr>
+          {% if build.jenkins_job_url %}
+          <tr><th>Jenkins Job</th><td><a href="{{ build.jenkins_job_url }}" target="_blank" rel="noopener">View Jenkins job</a></td></tr>
+          {% endif %}
+          <tr>
+            <th>OS</th>
+            <td>
+              <div class="os-group">
+                <h3>Standard OS</h3>
+                <ul class="os-list">
+                  {% for group in os_standard %}
+                  <li><strong>{{ group.vendor }}:</strong> {{ group.versions|join(' / ') }}</li>
+                  {% endfor %}
+                </ul>
+                {% if os_customer %}
+                <h3>Customer OS</h3>
+                <ul class="os-list">
+                  <li>{{ os_customer|join(' / ') }}</li>
+                </ul>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          <tr><th>Product Family</th><td>{{ product_family_names|join(' / ') }}</td></tr>
+          <tr>
+            <th>Executed / Passed / Failed</th>
+            <td class="totals">{{ total_executed|int_fmt }} / <span class="pass">{{ total_passed|int_fmt }}</span> / <span class="fail">{{ total_failed|int_fmt }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2 class="sec-title">Promotion Conclusion</h2>
+      <div class="banner banner-{{ promotion.status }}">{{ promotion.conclusion }}</div>
+      {% if promotion_rules_text %}
+      <p class="caption">{{ promotion_rules_text }}</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <div class="sec-head-row">
+        <h2 class="sec-title">Failed Cases</h2>
+        <span class="sec-meta">{{ failed_case_count }} failed case{% if failed_case_count != 1 %}s{% endif %}</span>
+      </div>
+      {% if failed_cases %}
+      <div class="table-wrap">
+        <table id="failed-table" class="data-table issues">
+          <thead>
+            <tr>
+              <th data-type="text"><button type="button" class="sort-btn">ID<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">Test Case<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">Product Family<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">ASIC<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">OS<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">Error Summary<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">Mapped Issue<span class="arrow"></span></button></th>
+              <th data-type="text"><button type="button" class="sort-btn">Log<span class="arrow"></span></button></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for fc in failed_cases %}
+            <tr data-idx="{{ loop.index0 }}">
+              <td data-v="{{ fc.id }}">{{ fc.id }}</td>
+              <td data-v="{{ fc.test_case }}">{{ fc.test_case }}</td>
+              <td data-v="{{ fc.product_family }}">{{ fc.product_family }}</td>
+              <td data-v="{{ fc.asic }}">{{ fc.asic }}</td>
+              <td data-v="{{ fc.os }}">{{ fc.os }}</td>
+              <td data-v="{{ fc.error_summary }}" class="wrap summary-cell">{{ fc.error_summary }}</td>
+              <td data-v="{{ fc.issue_key }}" class="key-cell">{% if fc.mapped %}{% if fc.issue_url %}<a href="{{ fc.issue_url }}" target="_blank" rel="noopener">{{ fc.issue_key }}</a>{% else %}{{ fc.issue_key }}{% endif %}{% else %}<span class="fail">Unmapped</span>{% endif %}</td>
+              <td data-v="{{ fc.log_url or '' }}">{% if fc.log_url %}<a href="{{ fc.log_url }}" target="_blank" rel="noopener">Log</a>{% else %}-{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Each failed case is linked to the open issue defined in the failure-issue mapping. Click a column header to sort.</p>
+      {% else %}
+      <div class="empty show">No failed cases in this build.</div>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2 class="sec-title">Per-Product Family Results</h2>
+      <div class="table-wrap">
+        <table id="family-table" class="data-table">
+          <thead>
+            <tr>
+              <th data-type="text"><button type="button" class="sort-btn">Product Family<span class="arrow"></span></button></th>
+              <th data-type="num"><button type="button" class="sort-btn">Executed<span class="arrow"></span></button></th>
+              <th data-type="num"><button type="button" class="sort-btn">Passed<span class="arrow"></span></button></th>
+              <th data-type="num"><button type="button" class="sort-btn">Failed<span class="arrow"></span></button></th>
+              <th data-type="num"><button type="button" class="sort-btn">Pass Rate<span class="arrow"></span></button></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in families %}
+            <tr data-idx="{{ loop.index0 }}">
+              <td data-v="{{ f.product_family }}">{{ f.product_family }}</td>
+              <td data-v="{{ f.executed }}" style="text-align:right">{{ f.executed|int_fmt }}</td>
+              <td data-v="{{ f.passed }}" class="pass" style="text-align:right">{{ f.passed|int_fmt }}</td>
+              <td data-v="{{ f.failed }}" class="fail" style="text-align:right">{{ f.failed|int_fmt }}</td>
+              <td data-v="{{ f.pass_rate }}" style="text-align:right">{{ f.pass_rate|pct }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td style="text-align:right">{{ total_executed|int_fmt }}</td>
+              <td class="pass" style="text-align:right">{{ total_passed|int_fmt }}</td>
+              <td class="fail" style="text-align:right">{{ total_failed|int_fmt }}</td>
+              <td style="text-align:right">{{ pass_rate|pct }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head-row">
+        <h2 class="sec-title">Open Issue List</h2>
+        <span class="sec-meta">{{ issue_count }} open · {{ long_open_count }} open ≥ 90 days</span>
+      </div>
+
+      {% if issues %}
+      <div class="aging-chips no-print">
+        {% for b in aging_buckets %}
+        <span class="chip"><i style="background:{{ b.color }}"></i>{{ b.label }}<b>{{ b.value }}</b></span>
+        {% endfor %}
+      </div>
+
+      <div class="toolbar no-print">
+        <input type="search" id="q" placeholder="Search key, summary, ASIC, assignee…" aria-label="Search issues">
+        <select id="priority" aria-label="Filter by priority">
+          <option value="">All priorities</option>
+          {% for p in priorities %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+        </select>
+        <select id="asic" aria-label="Filter by ASIC">
+          <option value="">All ASICs</option>
+          {% for a in asic_options %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+        </select>
+        <button type="button" class="btn btn-link" id="reset" hidden>Reset</button>
+        <span class="count" id="count">Showing {{ issue_count }} / {{ issue_count }}</span>
+        <button type="button" class="btn" id="print">Print / Export PDF</button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="issue-table" class="data-table issues">
+          <thead>
+            <tr>
+              {% for col in issue_columns %}
+              <th data-type="{{ col.type }}"><button type="button" class="sort-btn">{{ col.name }}<span class="arrow"></span></button></th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for it in issues %}
+            <tr data-idx="{{ loop.index0 }}" data-priority="{{ it.priority }}" data-asic="{{ it.asic_tokens|join('|') }}"
+                data-search="{{ it.search_text }}">
+              {% for col in issue_columns %}
+              {% if col.name == 'Key' %}
+              <td data-v="{{ it.key }}" class="key-cell">{% if it.url %}<a href="{{ it.url }}" target="_blank" rel="noopener">{{ it.key }}</a>{% else %}{{ it.key }}{% endif %}</td>
+              {% elif col.name == 'Summary' %}
+              <td data-v="{{ it.summary }}" class="wrap summary-cell">{{ it.summary }}</td>
+              {% elif col.name == 'Affected Test Cases' %}
+              <td data-v="{{ it.affected_test_cases }}">{{ it.affected_test_cases }}</td>
+              {% elif col.name == 'ASIC' %}
+              <td data-v="{{ it.asic_text }}">{{ it.asic_text }}</td>
+              {% elif col.name == 'Priority' %}
+              <td data-v="{{ it.priority }}">{{ it.priority }}</td>
+              {% elif col.name == 'Triage Assignment' %}
+              <td data-v="{{ it.triage_text }}" class="wrap">{{ it.triage_text }}</td>
+              {% elif col.name == 'Assignee' %}
+              <td data-v="{{ it.assignee }}">{{ it.assignee }}</td>
+              {% elif col.name == 'Reporter' %}
+              <td data-v="{{ it.reporter }}">{{ it.reporter }}</td>
+              {% elif col.name == 'Open Days' %}
+              <td data-v="{{ it.open_days }}" class="num {{ it.aging }}">{{ it.open_days|int_fmt }}</td>
+              {% endif %}
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="empty" id="empty">No matching issues. Try clearing the search or filters.</div>
+      <p class="caption">Click a column header to sort. Search, filters and sorting run locally in the browser and never change the report data. Open Days ≥ 30 are highlighted amber, ≥ 90 red.</p>
+      {% else %}
+      <div class="empty show">No open issues in this build.</div>
+      {% endif %}
+    </section>
+
+    <section class="reading">
+      <h2>Reading This Report</h2>
+      {% for line in footer_notes %}
+      <p>{{ line }}</p>
+      {% endfor %}
+      {% if contact %}
+      <p>Contact: <a href="mailto:{{ contact }}">{{ contact }}</a></p>
+      {% endif %}
+    </section>
+
+    <footer class="foot">
+      <span>{{ report_title }}</span>
+      <span>Template v{{ template_version }} · Data {{ data_digest }} · Built {{ built_at }}</span>
+    </footer>
+  </div>
+</main>
+
+<script>
+/* Note: content is baked into the DOM at build time; this script only enhances it.
+   With JS disabled the report remains fully readable (tables scroll, all rows visible). */
+(function () {
+  'use strict';
+
+  /* ---------- Table sorting (shared by #family-table, #failed-table, and #issue-table) ---------- */
+  function initSortable(table, onChange) {
+    var tbody = table.tBodies[0];
+    var headCells = Array.prototype.slice.call(table.tHead.rows[0].cells);
+    var rows = Array.prototype.slice.call(tbody.rows);
+    var state = { col: -1, dir: 1 };
+
+    function clearArrows() {
+      headCells.forEach(function (th) {
+        th.removeAttribute('aria-sort');
+        var a = th.querySelector('.arrow');
+        if (a) { a.textContent = ''; }
+      });
+    }
+
+    function sortBy(col, dir) {
+      var type = headCells[col].dataset.type || 'text';
+      rows.sort(function (a, b) {
+        var av = a.cells[col].dataset.v, bv = b.cells[col].dataset.v, r;
+        if (type === 'num') {
+          r = parseFloat(av) - parseFloat(bv);
+        } else {
+          r = String(av).localeCompare(String(bv), 'en');
+        }
+        return (r * dir) || (Number(a.dataset.idx) - Number(b.dataset.idx));
+      });
+      rows.forEach(function (tr) { tbody.appendChild(tr); });
+    }
+
+    headCells.forEach(function (th) {
+      var btn = th.querySelector('.sort-btn');
+      if (!btn) { return; }
+      btn.addEventListener('click', function () {
+        var col = th.cellIndex;
+        /* First click sorts numeric columns descending (e.g. Open Days shows the oldest first) and text columns ascending; click again to reverse */
+        var dir = (state.col === col) ? -state.dir : (th.dataset.type === 'num' ? -1 : 1);
+        state.col = col;
+        state.dir = dir;
+        clearArrows();
+        th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
+        btn.querySelector('.arrow').textContent = dir === 1 ? '▲' : '▼';
+        sortBy(col, dir);
+        if (onChange) { onChange(); }
+      });
+    });
+
+    return {
+      reset: function () {
+        state.col = -1;
+        state.dir = 1;
+        clearArrows();
+        rows.sort(function (a, b) { return Number(a.dataset.idx) - Number(b.dataset.idx); });
+        rows.forEach(function (tr) { tbody.appendChild(tr); });
+        if (onChange) { onChange(); }
+      }
+    };
+  }
+
+  var familyTable = document.getElementById('family-table');
+  if (familyTable) { initSortable(familyTable); }
+
+  var failedTable = document.getElementById('failed-table');
+  if (failedTable) { initSortable(failedTable); }
+
+  /* ---------- Open Issue List: search / filter / sort ---------- */
+  var issueTable = document.getElementById('issue-table');
+  if (issueTable) {
+    var tbody = issueTable.tBodies[0];
+    var rows = Array.prototype.slice.call(tbody.rows);
+    var input = document.getElementById('q');
+    var prioritySel = document.getElementById('priority');
+    var asicSel = document.getElementById('asic');
+    var resetBtn = document.getElementById('reset');
+    var countEl = document.getElementById('count');
+    var emptyEl = document.getElementById('empty');
+    var filterState = { q: '', priority: '', asic: '' };
+
+    function apply() {
+      var shown = 0;
+      rows.forEach(function (tr) {
+        var ok = (!filterState.q || tr.dataset.search.indexOf(filterState.q) !== -1) &&
+                 (!filterState.priority || tr.dataset.priority === filterState.priority) &&
+                 (!filterState.asic || ('|' + tr.dataset.asic + '|').indexOf('|' + filterState.asic + '|') !== -1);
+        tr.hidden = !ok;
+        if (ok) { shown++; }
+      });
+      countEl.textContent = 'Showing ' + shown + ' / ' + rows.length;
+      emptyEl.classList.toggle('show', shown === 0);
+      var sorted = !!(issueTable.tHead && issueTable.tHead.querySelector('th[aria-sort]'));
+      resetBtn.hidden = !(filterState.q || filterState.priority || filterState.asic || sorted);
+    }
+
+    var sorter = initSortable(issueTable, apply);
+
+    input.addEventListener('input', function () {
+      filterState.q = input.value.trim().toLowerCase();
+      apply();
+    });
+
+    prioritySel.addEventListener('change', function () {
+      filterState.priority = prioritySel.value;
+      apply();
+    });
+
+    asicSel.addEventListener('change', function () {
+      filterState.asic = asicSel.value;
+      apply();
+    });
+
+    resetBtn.addEventListener('click', function () {
+      input.value = '';
+      prioritySel.value = '';
+      asicSel.value = '';
+      filterState.q = '';
+      filterState.priority = '';
+      filterState.asic = '';
+      sorter.reset();
+      apply();
+    });
+
+    apply();
+  }
+
+  /* ---------- Print ---------- */
+  var printBtn = document.getElementById('print');
+  if (printBtn) {
+    printBtn.addEventListener('click', function () { window.print(); });
+  }
+})();
+</script>
+</body>
+</html>
